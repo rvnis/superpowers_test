@@ -1,8 +1,19 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.routers import disclosures, stocks, watchlist, stats
+from app.scheduler import scheduler, configure_scheduler
 
-app = FastAPI(title="TDNET Summarizer API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    configure_scheduler()
+    scheduler.start()
+    yield
+    scheduler.shutdown()
+
+
+app = FastAPI(title="TDNET Summarizer API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
