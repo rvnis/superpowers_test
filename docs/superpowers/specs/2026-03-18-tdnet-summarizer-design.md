@@ -32,7 +32,7 @@ TDNETの適時開示情報を自動取得し、銘柄ごと・カテゴリ別に
 
 ### 技術スタック
 
-- **バックエンド**: Python 3.12, FastAPI, SQLAlchemy, APScheduler, pdfplumber
+- **バックエンド**: Python 3.12, FastAPI, SQLAlchemy, Alembic, APScheduler, pdfplumber
 - **フロントエンド**: Next.js (App Router), TypeScript, shadcn/ui, Tailwind CSS
 - **DB**: PostgreSQL 16
 - **LLM**: Claude API (初期実装、プロバイダー抽象化で差し替え可能)
@@ -45,6 +45,8 @@ TDNETの適時開示情報を自動取得し、銘柄ごと・カテゴリ別に
 - TDNETの適時開示一覧ページ (`https://www.release.tdnet.info/inbs/...`) からリリース一覧を取得
 - 各リリースのメタ情報（銘柄コード、銘柄名、開示タイトル、日時、PDFリンク）を抽出
 - PDFをダウンロードし、`pdfplumber`でテキスト抽出
+- リクエスト間隔を1秒以上空け、適切なUser-Agentを設定（ポライトクローリング）
+- 初回実装前にTDNETのrobots.txt・利用規約を確認し、制限があればRSSフィード等の代替手段に切り替える
 
 ### 分類ロジック
 
@@ -96,39 +98,55 @@ TDNETの適時開示情報を自動取得し、銘柄ごと・カテゴリ別に
 -- 銘柄マスタ
 CREATE TABLE stocks (
     id SERIAL PRIMARY KEY,
-    code VARCHAR(4) NOT NULL UNIQUE,  -- 証券コード
+    code VARCHAR(5) NOT NULL UNIQUE,  -- 証券コード (TDNETは5桁表記)
     name VARCHAR(255) NOT NULL,       -- 銘柄名
     is_watchlist BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP DEFAULT NOW()
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- 開示情報
 CREATE TABLE disclosures (
     id SERIAL PRIMARY KEY,
+    tdnet_doc_id VARCHAR(100) UNIQUE,      -- TDNETドキュメントID (重複排除キー)
     stock_id INTEGER REFERENCES stocks(id),
     title VARCHAR(500) NOT NULL,           -- 開示タイトル
     category VARCHAR(50) NOT NULL,         -- 決算短信/業績予想/配当/説明資料/その他
     pdf_url TEXT,                           -- PDFリンク
     pdf_text TEXT,                          -- 抽出テキスト
     summary JSONB,                         -- LLM要約結果
-    disclosed_at TIMESTAMP NOT NULL,       -- 開示日時
+    disclosed_at TIMESTAMPTZ NOT NULL,     -- 開示日時
     raw_html TEXT,                          -- 元データ保存用
-    created_at TIMESTAMP DEFAULT NOW()
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+CREATE INDEX idx_disclosures_stock_disclosed ON disclosures(stock_id, disclosed_at);
+CREATE INDEX idx_disclosures_category ON disclosures(category);
+CREATE INDEX idx_disclosures_disclosed_at ON disclosures(disclosed_at);
 
 -- 通知履歴
 CREATE TABLE notification_logs (
     id SERIAL PRIMARY KEY,
     channel VARCHAR(20) NOT NULL,  -- discord / line
-    sent_at TIMESTAMP DEFAULT NOW(),
+    sent_at TIMESTAMPTZ DEFAULT NOW(),
     payload JSONB                  -- 送信内容
+);
+
+-- 通知と開示の紐付け
+CREATE TABLE notification_disclosures (
+    notification_id INTEGER REFERENCES notification_logs(id),
+    disclosure_id INTEGER REFERENCES disclosures(id),
+    PRIMARY KEY (notification_id, disclosure_id)
 );
 ```
 
+- 全タイムスタンプは`TIMESTAMPTZ`を使用、アプリ内ではJSTで表示
+- `tdnet_doc_id`のUNIQUE制約で重複取得を防止
 - `pdf_text`と`summary`は大きくなるのでTEXT/JSONB型
 - `summary`はJSON形式で、カテゴリ別の構造化データを保持
 - `raw_html`は元データ保全用（スクレイピング再解析に備える）
+- マイグレーション管理にはAlembicを使用
 
 ## Webダッシュボード
 
@@ -165,7 +183,7 @@ CREATE TABLE notification_logs (
 
 ### LINE
 
-- LINE Notify APIを使用
+- LINE Messaging APIを使用（LINE Notifyは2025年3月に廃止済み）
 - テキスト形式で要約を送信
 - ウォッチリスト銘柄は要約付き、その他は件数サマリー
 
@@ -219,8 +237,22 @@ services:
 - `db`に永続ボリューム（データ蓄積）
 - `.env`でAPIキー・Webhook URL等を管理
 
+## APIエンドポイント
+
+| メソッド | パス | 概要 |
+|---|---|---|
+| GET | `/api/disclosures` | 開示一覧（日付・カテゴリ・銘柄でフィルタ） |
+| GET | `/api/disclosures/{id}` | 開示詳細（要約含む） |
+| GET | `/api/stocks` | 銘柄一覧 |
+| GET | `/api/stocks/search` | 銘柄検索 |
+| GET | `/api/watchlist` | ウォッチリスト一覧 |
+| POST | `/api/watchlist` | ウォッチリストに追加 |
+| DELETE | `/api/watchlist/{stock_id}` | ウォッチリストから削除 |
+| GET | `/api/stats/daily` | 当日のカテゴリ別件数サマリー |
+| GET | `/api/health` | ヘルスチェック |
+
 ## 将来的な拡張
 
-- EDINET API連携
+- EDINET API連携（現アーキテクチャのスクレイパー層に新データソースを追加する形で対応可能）
 - 追加の通知チャネル
 - 銘柄スクリーニング・分析機能
