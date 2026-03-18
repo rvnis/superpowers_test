@@ -1,6 +1,20 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from app.routers import disclosures, stocks, watchlist, stats
 
 app = FastAPI(title="TDNET Summarizer API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(disclosures.router)
+app.include_router(stocks.router)
+app.include_router(watchlist.router)
+app.include_router(stats.router)
 
 
 @app.get("/api/health")
