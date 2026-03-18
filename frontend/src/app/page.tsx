@@ -37,6 +37,15 @@ export default function Home() {
     fetchData(date, category);
   }, [date, category]);
 
+  const handleExtractAll = async () => {
+    setLoading(true);
+    try {
+      const result = await api.extractAllPdfs(date);
+      alert(`${result.extracted}件のPDFテキストを取得しました (エラー: ${result.errors}件, 残り: ${result.remaining}件)`);
+    } catch {}
+    await fetchData(date, category);
+  };
+
   const handleRefresh = async () => {
     setLoading(true);
     setError(null);
@@ -76,6 +85,13 @@ export default function Home() {
           className="border rounded px-3 py-1.5 text-sm bg-background text-foreground hover:bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           データ更新
+        </button>
+        <button
+          onClick={handleExtractAll}
+          disabled={loading}
+          className="border rounded px-3 py-1.5 text-sm bg-background text-foreground hover:bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          PDF一括取得
         </button>
       </div>
       {error && (

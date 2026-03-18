@@ -23,6 +23,7 @@ export interface Disclosure {
   title: string;
   category: string;
   pdf_url: string | null;
+  pdf_text: string | null;
   summary: Record<string, unknown> | null;
   disclosed_at: string;
 }
@@ -57,4 +58,16 @@ export const api = {
   removeFromWatchlist: (stockId: number) =>
     fetchApi<void>(`/api/watchlist/${stockId}`, { method: "DELETE" }),
   searchStocks: (q: string) => fetchApi<Stock[]>(`/api/stocks/search?q=${q}`),
+  extractPdfText: (id: number) =>
+    fetchApi<{ id: number; pdf_text: string; cached: boolean }>(
+      `/api/disclosures/${id}/extract-pdf`,
+      { method: "POST" }
+    ),
+  extractAllPdfs: (date?: string) => {
+    const qs = date ? `?date=${date}` : "";
+    return fetchApi<{ extracted: number; errors: number; remaining: number }>(
+      `/api/disclosures/extract-all${qs}`,
+      { method: "POST" }
+    );
+  },
 };
