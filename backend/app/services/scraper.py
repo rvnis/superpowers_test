@@ -99,21 +99,36 @@ def parse_disclosure_list(html: str) -> list[TdnetDisclosure]:
 
 
 async def fetch_disclosure_list(date_str: str | None = None) -> list[TdnetDisclosure]:
-    """Fetch today's disclosure list from TDNET with retry and exponential backoff."""
-    url = f"{TDNET_BASE_URL}/I_list_001_{date_str or _today_str()}.html"
+    """Fetch all disclosure pages from TDNET for the given date."""
+    target_date = date_str or _today_str()
+    all_disclosures: list[TdnetDisclosure] = []
+    page = 1
 
-    for attempt in range(MAX_RETRIES):
-        try:
-            async with httpx.AsyncClient() as client:
-                response = await client.get(url, headers={"User-Agent": USER_AGENT})
-                response.raise_for_status()
-            return parse_disclosure_list(response.text)
-        except httpx.HTTPError:
-            if attempt == MAX_RETRIES - 1:
-                raise
-            await asyncio.sleep(2 ** attempt)
+    while True:
+        url = f"{TDNET_BASE_URL}/I_list_{page:03d}_{target_date}.html"
 
-    return []  # unreachable but satisfies type checker
+        for attempt in range(MAX_RETRIES):
+            try:
+                async with httpx.AsyncClient() as client:
+                    response = await client.get(url, headers={"User-Agent": USER_AGENT})
+                    if response.status_code == 404:
+                        return all_disclosures
+                    response.raise_for_status()
+                break
+            except httpx.HTTPError:
+                if attempt == MAX_RETRIES - 1:
+                    raise
+                await asyncio.sleep(2 ** attempt)
+
+        page_results = parse_disclosure_list(response.text)
+        if not page_results:
+            break
+
+        all_disclosures.extend(page_results)
+        page += 1
+        await asyncio.sleep(REQUEST_DELAY_SECONDS)  # polite delay between pages
+
+    return all_disclosures
 
 
 async def fetch_pdf(pdf_url: str) -> bytes:
