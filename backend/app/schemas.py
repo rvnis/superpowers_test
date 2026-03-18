@@ -21,6 +21,7 @@ class DisclosureResponse(BaseModel):
     category: str
     pdf_url: str | None
     summary: dict | None
+    pdf_text: str | None
     disclosed_at: datetime
     model_config = {"from_attributes": True}
 

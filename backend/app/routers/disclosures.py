@@ -53,9 +53,66 @@ def list_disclosures(
     return DisclosureListResponse(items=items, total=total)
 
 
+@router.post("/extract-all")
+async def extract_all_pdfs(
+    date: date | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """Extract PDF text for all disclosures on a given date that don't have text yet."""
+    from app.services.scraper import fetch_pdf
+    from app.services.pdf_extractor import extract_text_from_pdf
+
+    query = db.query(Disclosure).filter(Disclosure.pdf_text == None, Disclosure.pdf_url != None)
+
+    if date:
+        start = datetime(date.year, date.month, date.day, tzinfo=JST)
+        end = start + timedelta(days=1)
+        query = query.filter(Disclosure.disclosed_at >= start, Disclosure.disclosed_at < end)
+
+    disclosures = query.limit(10).all()  # Limit to 10 at a time to avoid timeout
+    extracted = 0
+    errors = 0
+
+    for d in disclosures:
+        try:
+            pdf_bytes = await fetch_pdf(d.pdf_url)
+            d.pdf_text = extract_text_from_pdf(pdf_bytes)
+            extracted += 1
+        except Exception:
+            errors += 1
+
+    db.commit()
+    return {"extracted": extracted, "errors": errors, "remaining": query.count()}
+
+
 @router.get("/{disclosure_id}", response_model=DisclosureResponse)
 def get_disclosure(disclosure_id: int, db: Session = Depends(get_db)):
     disclosure = db.get(Disclosure, disclosure_id)
     if not disclosure:
         raise HTTPException(status_code=404, detail="Disclosure not found")
     return disclosure
+
+
+@router.post("/{disclosure_id}/extract-pdf")
+async def extract_pdf_text(disclosure_id: int, db: Session = Depends(get_db)):
+    """Extract text from the disclosure's PDF and store it."""
+    disclosure = db.query(Disclosure).get(disclosure_id)
+    if not disclosure:
+        raise HTTPException(status_code=404, detail="Disclosure not found")
+
+    if disclosure.pdf_text:
+        return {"id": disclosure_id, "pdf_text": disclosure.pdf_text, "cached": True}
+
+    if not disclosure.pdf_url:
+        raise HTTPException(status_code=400, detail="No PDF URL available")
+
+    from app.services.scraper import fetch_pdf
+    from app.services.pdf_extractor import extract_text_from_pdf
+
+    pdf_bytes = await fetch_pdf(disclosure.pdf_url)
+    text = extract_text_from_pdf(pdf_bytes)
+
+    disclosure.pdf_text = text
+    db.commit()
+
+    return {"id": disclosure_id, "pdf_text": text, "cached": False}
