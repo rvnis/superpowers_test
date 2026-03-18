@@ -12,13 +12,13 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ja">
+    <html lang="ja" className="dark" suppressHydrationWarning>
       <body className={inter.className}>
-        <nav className="border-b px-4 py-3">
-          <div className="container mx-auto max-w-4xl flex gap-6 text-sm">
-            <Link href="/" className="font-bold">TDNET まとめ</Link>
-            <Link href="/watchlist" className="text-muted-foreground hover:text-foreground">ウォッチリスト</Link>
-            <Link href="/search" className="text-muted-foreground hover:text-foreground">履歴検索</Link>
+        <nav className="border-b bg-background px-4 py-3 sticky top-0 z-10 shadow-sm">
+          <div className="container mx-auto max-w-4xl flex items-center gap-6 text-sm">
+            <Link href="/" className="font-bold text-foreground text-base tracking-tight">TDNET まとめ</Link>
+            <Link href="/watchlist" className="text-muted-foreground hover:text-foreground transition-colors">ウォッチリスト</Link>
+            <Link href="/search" className="text-muted-foreground hover:text-foreground transition-colors">履歴検索</Link>
           </div>
         </nav>
         {children}

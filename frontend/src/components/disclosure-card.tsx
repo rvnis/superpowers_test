@@ -43,17 +43,18 @@ export function DisclosureCard({ disclosure }: Props) {
       </CardHeader>
       {expanded && disclosure.summary && (
         <CardContent>
-          <pre className="text-sm whitespace-pre-wrap bg-muted p-3 rounded">
-            {JSON.stringify(disclosure.summary, null, 2)}
-          </pre>
+          <div className="text-sm space-y-1 bg-muted p-3 rounded">
+            {Object.entries(disclosure.summary).map(([key, value]) => (
+              <div key={key} className="flex gap-2">
+                <span className="font-medium text-muted-foreground min-w-[120px]">{key}:</span>
+                <span>{typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)}</span>
+              </div>
+            ))}
+          </div>
           {disclosure.pdf_url && (
-            <a
-              href={disclosure.pdf_url}
-              target="_blank"
-              rel="noopener noreferrer"
+            <a href={disclosure.pdf_url} target="_blank" rel="noopener noreferrer"
               className="text-sm text-blue-600 underline mt-2 inline-block"
-              onClick={(e) => e.stopPropagation()}
-            >
+              onClick={(e) => e.stopPropagation()}>
               PDF原文を開く
             </a>
           )}
