@@ -71,3 +71,83 @@ export const api = {
     );
   },
 };
+
+// --- Twitter types ---
+
+export interface TwitterAccount {
+  id: number;
+  username: string;
+  display_name: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface TwitterTweet {
+  id: number;
+  tweet_id: string;
+  text: string;
+  like_count: number;
+  retweet_count: number;
+  reply_count: number;
+  view_count: number;
+  tweeted_at: string;
+}
+
+export interface TwitterSummary {
+  id: number;
+  account: TwitterAccount;
+  period_start: string;
+  period_end: string;
+  tweet_count: number;
+  summary_text: string;
+  created_at: string;
+}
+
+export interface TwitterSummaryDetail extends TwitterSummary {
+  tweets: TwitterTweet[];
+}
+
+export interface TwitterSummaryList {
+  items: TwitterSummary[];
+  total: number;
+}
+
+function adminHeaders(token: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}` };
+}
+
+export const twitterApi = {
+  getAccounts: () => fetchApi<TwitterAccount[]>("/api/twitter/accounts"),
+
+  addAccount: (username: string, token: string) =>
+    fetchApi<TwitterAccount>("/api/twitter/accounts", {
+      method: "POST",
+      body: JSON.stringify({ username }),
+      headers: adminHeaders(token),
+    }),
+
+  deleteAccount: (id: number, token: string) =>
+    fetchApi<{ ok: boolean }>(`/api/twitter/accounts/${id}`, {
+      method: "DELETE",
+      headers: adminHeaders(token),
+    }),
+
+  getSummaries: (params: { account_id?: number; page?: number; per_page?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.account_id) qs.set("account_id", String(params.account_id));
+    if (params.page) qs.set("page", String(params.page));
+    if (params.per_page) qs.set("per_page", String(params.per_page));
+    return fetchApi<TwitterSummaryList>(`/api/twitter/summaries?${qs}`);
+  },
+
+  getSummary: (id: number) =>
+    fetchApi<TwitterSummaryDetail>(`/api/twitter/summaries/${id}`),
+
+  refresh: (token: string, accountId?: number) => {
+    const qs = accountId ? `?account_id=${accountId}` : "";
+    return fetchApi<{ accounts_processed: number; new_tweets: number; summaries_created: number }>(
+      `/api/twitter/summaries/refresh${qs}`,
+      { method: "POST", headers: adminHeaders(token) },
+    );
+  },
+};
