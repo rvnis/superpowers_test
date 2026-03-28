@@ -84,3 +84,43 @@ class TwitterSummaryDetailResponse(TwitterSummaryResponse):
 class TwitterSummaryListResponse(BaseModel):
     items: list[TwitterSummaryResponse]
     total: int
+
+
+# --- Segment schemas ---
+
+class SegmentDataResponse(BaseModel):
+    segment_name: str
+    revenue: int | None
+    operating_profit: int | None
+    revenue_yoy: float | None
+    operating_profit_yoy: float | None
+    operating_margin: float | None
+    model_config = {"from_attributes": True}
+
+
+class SegmentReportResponse(BaseModel):
+    fiscal_year: str
+    quarter: int
+    is_cumulative: bool
+    period_label: str
+    segments: list[SegmentDataResponse]
+    model_config = {"from_attributes": True}
+
+
+class SegmentStockResponse(BaseModel):
+    stock_code: str
+    stock_name: str
+    reports: list[SegmentReportResponse]
+
+
+class SegmentStockListItem(BaseModel):
+    stock_code: str
+    stock_name: str
+    latest_quarter: str
+
+
+class SegmentChartSeries(BaseModel):
+    segments: list[str]
+    revenue: list[dict]
+    operating_profit: list[dict]
+    operating_margin: list[dict]
