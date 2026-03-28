@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, JSON, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -134,3 +134,54 @@ class TwitterSummaryTweet(Base):
 
     summary = relationship("TwitterSummary", back_populates="summary_tweets")
     tweet = relationship("TwitterTweet", back_populates="summary_links")
+
+
+class SegmentReport(Base):
+    """A single earnings report's segment data for a specific quarter."""
+
+    __tablename__ = "segment_reports"
+
+    id = Column(Integer, primary_key=True)
+    stock_code = Column(String(5), nullable=False)
+    stock_name = Column(String(255), nullable=False)
+    fiscal_year = Column(String(10), nullable=False)
+    quarter = Column(Integer, nullable=False)
+    is_cumulative = Column(Boolean, nullable=False, default=True)
+    period_label = Column(String(50), nullable=False)
+    pdf_url = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    segments = relationship("SegmentData", back_populates="report", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("uq_segment_report", "stock_code", "fiscal_year", "quarter", "is_cumulative", unique=True),
+    )
+
+
+class SegmentData(Base):
+    """Financial data for one segment within a report."""
+
+    __tablename__ = "segment_data"
+
+    id = Column(Integer, primary_key=True)
+    report_id = Column(Integer, ForeignKey("segment_reports.id", ondelete="CASCADE"), nullable=False)
+    segment_name = Column(String(100), nullable=False)
+    revenue = Column(Integer, nullable=True)
+    operating_profit = Column(Integer, nullable=True)
+    revenue_yoy = Column(Float, nullable=True)
+    operating_profit_yoy = Column(Float, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    report = relationship("SegmentReport", back_populates="segments")
+
+    __table_args__ = (
+        Index("uq_segment_data", "report_id", "segment_name", unique=True),
+    )
+
+    @property
+    def operating_margin(self) -> float | None:
+        """Calculate operating margin as percentage."""
+        if not self.revenue or self.revenue == 0:
+            return None
+        return round(self.operating_profit / self.revenue * 100, 2)
