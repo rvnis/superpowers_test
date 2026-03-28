@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import disclosures, stocks, watchlist, stats
+from app.routers import disclosures, stocks, watchlist, stats, twitter, segments
 from app.scheduler import scheduler, configure_scheduler
 
 
@@ -26,6 +26,8 @@ app.include_router(disclosures.router)
 app.include_router(stocks.router)
 app.include_router(watchlist.router)
 app.include_router(stats.router)
+app.include_router(twitter.router)
+app.include_router(segments.router)
 
 
 @app.get("/api/health")
