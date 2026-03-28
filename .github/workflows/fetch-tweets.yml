@@ -1,0 +1,59 @@
+name: Fetch Tweets
+
+on:
+  # Manual trigger from GitHub UI
+  workflow_dispatch:
+    inputs:
+      summarize:
+        description: 'Also summarize with Claude API'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+  # Scheduled: every 6 hours
+  schedule:
+    - cron: '0 */6 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install httpx anthropic
+
+      - name: Fetch tweets
+        env:
+          TWITTER_API_KEY: ${{ secrets.TWITTER_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SUMMARIZE_INPUT: ${{ github.event.inputs.summarize }}
+        run: |
+          ARGS=""
+          if [ "$SUMMARIZE_INPUT" = "true" ] && [ -n "$ANTHROPIC_API_KEY" ]; then
+            ARGS="--summarize"
+          fi
+          python scripts/fetch_tweets.py $ARGS
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "chore: update tweet data [skip ci]"
+            git push
+          fi
