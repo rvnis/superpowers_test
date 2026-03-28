@@ -64,3 +64,73 @@ class NotificationDisclosure(Base):
 
     notification = relationship("NotificationLog", back_populates="disclosures")
     disclosure = relationship("Disclosure", back_populates="notifications")
+
+
+class TwitterAccount(Base):
+    """Represents a Twitter account being monitored for tweets."""
+
+    __tablename__ = "twitter_accounts"
+
+    id = Column(Integer, primary_key=True)
+    username = Column(String(50), nullable=False, unique=True)
+    display_name = Column(String(255), nullable=False, default="")
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    tweets = relationship("TwitterTweet", back_populates="account")
+    summaries = relationship("TwitterSummary", back_populates="account")
+
+
+class TwitterTweet(Base):
+    """Represents a single tweet fetched from a monitored Twitter account."""
+
+    __tablename__ = "twitter_tweets"
+
+    id = Column(Integer, primary_key=True)
+    account_id = Column(Integer, ForeignKey("twitter_accounts.id"), nullable=False)
+    tweet_id = Column(String(30), nullable=False, unique=True)
+    text = Column(Text, nullable=False)
+    like_count = Column(Integer, default=0)
+    retweet_count = Column(Integer, default=0)
+    reply_count = Column(Integer, default=0)
+    view_count = Column(Integer, default=0)
+    tweeted_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    account = relationship("TwitterAccount", back_populates="tweets")
+    summary_links = relationship("TwitterSummaryTweet", back_populates="tweet")
+
+    __table_args__ = (Index("idx_twitter_tweets_account_tweeted", "account_id", "tweeted_at"),)
+
+
+class TwitterSummary(Base):
+    """Represents an AI-generated summary of tweets from a monitored account for a given period."""
+
+    __tablename__ = "twitter_summaries"
+
+    id = Column(Integer, primary_key=True)
+    account_id = Column(Integer, ForeignKey("twitter_accounts.id"), nullable=False)
+    period_start = Column(DateTime(timezone=True), nullable=False)
+    period_end = Column(DateTime(timezone=True), nullable=False)
+    tweet_count = Column(Integer, nullable=False)
+    summary_text = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    notified_at = Column(DateTime(timezone=True), nullable=True)
+
+    account = relationship("TwitterAccount", back_populates="summaries")
+    summary_tweets = relationship("TwitterSummaryTweet", back_populates="summary")
+
+    __table_args__ = (Index("idx_twitter_summaries_account_period", "account_id", "period_end"),)
+
+
+class TwitterSummaryTweet(Base):
+    """Join table linking TwitterSummary records to the TwitterTweet records they include."""
+
+    __tablename__ = "twitter_summary_tweets"
+
+    summary_id = Column(Integer, ForeignKey("twitter_summaries.id"), primary_key=True)
+    tweet_id = Column(Integer, ForeignKey("twitter_tweets.id"), primary_key=True)
+
+    summary = relationship("TwitterSummary", back_populates="summary_tweets")
+    tweet = relationship("TwitterTweet", back_populates="summary_links")

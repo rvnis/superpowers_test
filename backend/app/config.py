@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     line_user_id: str = ""
     scrape_interval_minutes: int = 15
     notification_time: str = "16:30"
+    twitter_api_key: str = ""
+    twitter_admin_token: str = ""
+    twitter_fetch_interval_hours: int = 6
 
     model_config = {"env_file": ".env"}
 
