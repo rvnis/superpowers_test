@@ -15,6 +15,11 @@ from app.services.scraper import fetch_disclosure_list, fetch_pdf
 from app.services.summarizer import summarize_disclosure
 from app.services.notifier_discord import build_discord_payload, send_discord_notification
 from app.services.notifier_line import build_line_message, send_line_notification
+from app.models import TwitterAccount, TwitterTweet, TwitterSummary, TwitterSummaryTweet
+from app.services.twitter_fetcher import fetch_user_tweets
+from app.services.twitter_summarizer import summarize_tweets
+from app.services.notifier_discord import build_twitter_discord_payload
+from app.services.notifier_line import build_twitter_line_message
 
 logger = logging.getLogger(__name__)
 JST = timezone(timedelta(hours=9))
@@ -176,6 +181,179 @@ async def notification_job():
         db.close()
 
 
+async def twitter_fetch_summarize_job(
+    db: Session | None = None,
+    account_id: int | None = None,
+    notify: bool = True,
+) -> dict:
+    """Fetch tweets and generate summaries for monitored accounts.
+
+    Args:
+        db: Optional DB session (creates own if None).
+        account_id: If set, only process this account.
+        notify: Whether to send Discord/LINE notifications.
+
+    Returns:
+        Dict with processing results.
+    """
+    own_session = db is None
+    if own_session:
+        db = SessionLocal()
+
+    results = {"accounts_processed": 0, "new_tweets": 0, "summaries_created": 0, "errors": []}
+
+    try:
+        query = db.query(TwitterAccount).filter(TwitterAccount.is_active == True)
+        if account_id:
+            query = query.filter(TwitterAccount.id == account_id)
+        accounts = query.all()
+
+        for account in accounts:
+            try:
+                # Fetch tweets with retry (up to 2 retries with exponential backoff)
+                fetched = []
+                for attempt in range(3):
+                    try:
+                        fetched = await fetch_user_tweets(account.username, max_pages=2)
+                        break
+                    except Exception:
+                        if attempt == 2:
+                            raise
+                        await asyncio.sleep(2 ** attempt)
+
+                new_tweets = []
+
+                for t in fetched:
+                    existing = db.query(TwitterTweet).filter(
+                        TwitterTweet.tweet_id == t.id
+                    ).first()
+                    if existing:
+                        continue
+
+                    # Parse tweeted_at from Twitter format
+                    try:
+                        tweeted_at = datetime.strptime(
+                            t.created_at, "%a %b %d %H:%M:%S %z %Y"
+                        )
+                    except (ValueError, TypeError):
+                        tweeted_at = datetime.now(timezone.utc)
+
+                    tweet = TwitterTweet(
+                        account_id=account.id,
+                        tweet_id=t.id,
+                        text=t.text,
+                        like_count=t.like_count,
+                        retweet_count=t.retweet_count,
+                        reply_count=t.reply_count,
+                        view_count=t.view_count,
+                        tweeted_at=tweeted_at,
+                    )
+                    db.add(tweet)
+                    new_tweets.append(tweet)
+
+                    # Update display_name from first fetched tweet
+                    if t.author_name and account.display_name == account.username:
+                        account.display_name = t.author_name
+
+                db.flush()
+                results["new_tweets"] += len(new_tweets)
+
+                # Always check for un-summarized tweets (handles retry after failed summarization)
+                summarized_tweet_ids = {
+                    st.tweet_id for st in db.query(TwitterSummaryTweet.tweet_id)
+                    .join(TwitterTweet)
+                    .filter(TwitterTweet.account_id == account.id)
+                    .all()
+                }
+                unsummarized = (
+                    db.query(TwitterTweet)
+                    .filter(
+                        TwitterTweet.account_id == account.id,
+                        ~TwitterTweet.id.in_(summarized_tweet_ids) if summarized_tweet_ids else True,
+                    )
+                    .order_by(TwitterTweet.tweeted_at.asc())
+                    .all()
+                )
+
+                if not unsummarized:
+                    results["accounts_processed"] += 1
+                    continue
+
+                # Summarize
+                tweets_for_prompt = [
+                    {
+                        "timestamp": tw.tweeted_at.strftime("%Y-%m-%d %H:%M"),
+                        "metrics": f"♥{tw.like_count} RT{tw.retweet_count}",
+                        "text": tw.text,
+                    }
+                    for tw in unsummarized
+                ]
+
+                try:
+                    summary_text = summarize_tweets(account.username, tweets_for_prompt)
+                except Exception:
+                    logger.exception(f"Summarization failed for @{account.username}")
+                    results["errors"].append(f"@{account.username}: summarization failed")
+                    results["accounts_processed"] += 1
+                    continue
+
+                period_start = unsummarized[0].tweeted_at
+                period_end = unsummarized[-1].tweeted_at
+
+                summary = TwitterSummary(
+                    account_id=account.id,
+                    period_start=period_start,
+                    period_end=period_end,
+                    tweet_count=len(unsummarized),
+                    summary_text=summary_text,
+                )
+                db.add(summary)
+                db.flush()
+
+                for tw in unsummarized:
+                    db.add(TwitterSummaryTweet(summary_id=summary.id, tweet_id=tw.id))
+
+                results["summaries_created"] += 1
+
+                # Notify
+                if notify and summary_text:
+                    period_str = f"{period_start:%m/%d %H:%M} - {period_end:%m/%d %H:%M}"
+                    try:
+                        payload = build_twitter_discord_payload(
+                            account.username, summary_text, len(unsummarized), period_str
+                        )
+                        await send_discord_notification(payload)
+                    except Exception:
+                        logger.exception(f"Discord notification failed for @{account.username}")
+
+                    try:
+                        message = build_twitter_line_message(
+                            account.username, summary_text, len(unsummarized), period_str
+                        )
+                        await send_line_notification(message)
+                    except Exception:
+                        logger.exception(f"LINE notification failed for @{account.username}")
+
+                    summary.notified_at = datetime.now(timezone.utc)
+
+                results["accounts_processed"] += 1
+
+            except Exception:
+                logger.exception(f"Failed processing @{account.username}")
+                results["errors"].append(f"@{account.username}: fetch failed")
+
+        db.commit()
+
+    except Exception:
+        logger.exception("Twitter fetch/summarize job failed")
+        db.rollback()
+    finally:
+        if own_session:
+            db.close()
+
+    return results
+
+
 def configure_scheduler():
     """Add jobs to scheduler. Called once at app startup."""
     hour, minute = settings.notification_time.split(":")
@@ -191,5 +369,14 @@ def configure_scheduler():
         notification_job,
         CronTrigger(day_of_week="mon-fri", hour=int(hour), minute=int(minute), timezone="Asia/Tokyo"),
         id="notification_job",
+        replace_existing=True,
+    )
+
+    from apscheduler.triggers.interval import IntervalTrigger
+
+    scheduler.add_job(
+        twitter_fetch_summarize_job,
+        IntervalTrigger(hours=settings.twitter_fetch_interval_hours),
+        id="twitter_fetch_summarize_job",
         replace_existing=True,
     )
