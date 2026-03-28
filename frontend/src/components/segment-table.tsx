@@ -76,6 +76,12 @@ export function SegmentTable({ reports, maxQuarters = 8 }: Props) {
 
   const cw = "min-w-[76px] w-[76px]";
 
+  // Detect fiscal year boundaries: true if column i is a new fiscal year vs i-1
+  const isYearBoundary = visible.map((r, i) =>
+    i > 0 && r.fiscal_year !== visible[i - 1].fiscal_year
+  );
+  const borderLeft = (i: number) => isYearBoundary[i] ? "border-l-2 border-l-foreground/30" : "";
+
   return (
     <div>
       {/* Toggle buttons */}
@@ -101,7 +107,7 @@ export function SegmentTable({ reports, maxQuarters = 8 }: Props) {
                 <tr>
                   <th className="text-left p-1 pl-2 sticky left-0 bg-background w-[56px] text-muted-foreground font-normal"></th>
                   {periodLabels.map((p, i) => (
-                    <th key={i} className={`text-right p-1 ${cw} text-muted-foreground font-normal`}>{p}</th>
+                    <th key={i} className={`text-right p-1 ${cw} text-muted-foreground font-normal ${borderLeft(i)}`}>{p}</th>
                   ))}
                 </tr>
               </thead>
@@ -110,7 +116,7 @@ export function SegmentTable({ reports, maxQuarters = 8 }: Props) {
                 <tr className={showYoY ? "border-b border-dashed" : "border-b"}>
                   <td className="p-1 pl-2 sticky left-0 bg-background text-muted-foreground">売上</td>
                   {visible.map((r, i) => (
-                    <td key={i} className={`text-right p-1 ${cw}`}>{fmt(getSeg(r, segName)?.revenue)}</td>
+                    <td key={i} className={`text-right p-1 ${cw} ${borderLeft(i)}`}>{fmt(getSeg(r, segName)?.revenue)}</td>
                   ))}
                 </tr>
                 {/* Revenue YoY */}
@@ -118,7 +124,7 @@ export function SegmentTable({ reports, maxQuarters = 8 }: Props) {
                   <tr className="border-b">
                     <td className="p-1 pl-2 sticky left-0 bg-background text-muted-foreground/60">前年比</td>
                     {visible.map((_, i) => (
-                      <td key={i} className={`text-right p-1 ${cw}`}><YoY value={getYoY(i, segName, "revenue")} /></td>
+                      <td key={i} className={`text-right p-1 ${cw} ${borderLeft(i)}`}><YoY value={getYoY(i, segName, "revenue")} /></td>
                     ))}
                   </tr>
                 )}
@@ -128,7 +134,7 @@ export function SegmentTable({ reports, maxQuarters = 8 }: Props) {
                   {visible.map((r, i) => {
                     const val = getSeg(r, segName)?.operating_profit;
                     return (
-                      <td key={i} className={`text-right p-1 ${cw} ${val != null && val < 0 ? "text-red-400" : ""}`}>
+                      <td key={i} className={`text-right p-1 ${cw} ${borderLeft(i)} ${val != null && val < 0 ? "text-red-400" : ""}`}>
                         {fmt(val)}
                       </td>
                     );
@@ -139,7 +145,7 @@ export function SegmentTable({ reports, maxQuarters = 8 }: Props) {
                   <tr className="border-b">
                     <td className="p-1 pl-2 sticky left-0 bg-background text-muted-foreground/60">前年比</td>
                     {visible.map((_, i) => (
-                      <td key={i} className={`text-right p-1 ${cw}`}><YoY value={getYoY(i, segName, "operating_profit")} /></td>
+                      <td key={i} className={`text-right p-1 ${cw} ${borderLeft(i)}`}><YoY value={getYoY(i, segName, "operating_profit")} /></td>
                     ))}
                   </tr>
                 )}
@@ -148,7 +154,7 @@ export function SegmentTable({ reports, maxQuarters = 8 }: Props) {
                   <tr>
                     <td className="p-1 pl-2 sticky left-0 bg-background text-muted-foreground">利益率</td>
                     {visible.map((r, i) => (
-                      <td key={i} className={`text-right p-1 ${cw}`}>{fmtMargin(getSeg(r, segName)?.operating_margin)}</td>
+                      <td key={i} className={`text-right p-1 ${cw} ${borderLeft(i)}`}>{fmtMargin(getSeg(r, segName)?.operating_margin)}</td>
                     ))}
                   </tr>
                 )}

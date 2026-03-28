@@ -33,18 +33,40 @@ export default function SegmentDetailPage() {
 
   useEffect(() => {
     if (!data) return;
-    // Get latest fiscal year for charts
-    const years = Array.from(new Set(data.reports.map((r) => r.fiscal_year))).sort().reverse();
-    const latestYear = years[0];
-    if (latestYear) {
-      segmentApi.getChart(stockCode, latestYear, "調整額,その他").then(setChartData).catch(console.error);
-    }
+
+    // Fetch chart data for ALL fiscal years and merge
+    const years = Array.from(new Set(data.reports.map((r) => r.fiscal_year))).sort();
+    const exclude = "調整額,その他";
+
+    Promise.all(years.map((fy) => segmentApi.getChart(stockCode, fy, exclude)))
+      .then((results) => {
+        // Merge all years into one chart series
+        const allSegments = new Set<string>();
+        const allRevenue: Record<string, unknown>[] = [];
+        const allProfit: Record<string, unknown>[] = [];
+        const allMargin: Record<string, unknown>[] = [];
+
+        for (const r of results) {
+          r.segments.forEach((s) => allSegments.add(s));
+          allRevenue.push(...r.revenue);
+          allProfit.push(...r.operating_profit);
+          allMargin.push(...r.operating_margin);
+        }
+
+        // Take last 8 quarters
+        setChartData({
+          segments: Array.from(allSegments),
+          revenue: allRevenue.slice(-8),
+          operating_profit: allProfit.slice(-8),
+          operating_margin: allMargin.slice(-8),
+        });
+      })
+      .catch(console.error);
   }, [stockCode, data]);
 
   if (loading) return <main className="container mx-auto px-4 py-6 max-w-6xl"><p className="text-muted-foreground text-sm">読み込み中...</p></main>;
   if (!data) return null;
 
-  // Filter: all standalone or all cumulative across all fiscal years
   const filteredReports = data.reports.filter((r) => r.is_cumulative === showCumulative);
 
   return (
