@@ -151,3 +151,63 @@ export const twitterApi = {
     );
   },
 };
+
+// --- Segment types ---
+
+export interface SegmentData {
+  segment_name: string;
+  revenue: number | null;
+  operating_profit: number | null;
+  revenue_yoy: number | null;
+  operating_profit_yoy: number | null;
+  operating_margin: number | null;
+}
+
+export interface SegmentReport {
+  fiscal_year: string;
+  quarter: number;
+  is_cumulative: boolean;
+  period_label: string;
+  segments: SegmentData[];
+}
+
+export interface SegmentStock {
+  stock_code: string;
+  stock_name: string;
+  reports: SegmentReport[];
+}
+
+export interface SegmentStockListItem {
+  stock_code: string;
+  stock_name: string;
+  latest_quarter: string;
+}
+
+export interface SegmentChartSeries {
+  segments: string[];
+  revenue: Record<string, unknown>[];
+  operating_profit: Record<string, unknown>[];
+  operating_margin: Record<string, unknown>[];
+}
+
+export const segmentApi = {
+  getStocks: () => fetchApi<SegmentStockListItem[]>("/api/segments/stocks"),
+
+  getStock: (stockCode: string, params: { fiscal_year?: string; is_cumulative?: boolean } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.fiscal_year) qs.set("fiscal_year", params.fiscal_year);
+    if (params.is_cumulative !== undefined) qs.set("is_cumulative", String(params.is_cumulative));
+    return fetchApi<SegmentStock>(`/api/segments/${stockCode}?${qs}`);
+  },
+
+  getQuarterly: (stockCode: string, fiscalYear?: string) => {
+    const qs = fiscalYear ? `?fiscal_year=${fiscalYear}` : "";
+    return fetchApi<SegmentStock>(`/api/segments/${stockCode}/quarterly${qs}`);
+  },
+
+  getChart: (stockCode: string, fiscalYear: string, excludeSegments?: string) => {
+    const qs = new URLSearchParams({ fiscal_year: fiscalYear });
+    if (excludeSegments) qs.set("exclude_segments", excludeSegments);
+    return fetchApi<SegmentChartSeries>(`/api/segments/${stockCode}/chart?${qs}`);
+  },
+};
