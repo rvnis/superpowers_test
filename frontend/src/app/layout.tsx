@@ -20,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/watchlist" className="text-muted-foreground hover:text-foreground transition-colors">ウォッチリスト</Link>
             <Link href="/search" className="text-muted-foreground hover:text-foreground transition-colors">履歴検索</Link>
             <Link href="/twitter" className="text-muted-foreground hover:text-foreground transition-colors">Twitter要約</Link>
+            <Link href="/segments" className="text-muted-foreground hover:text-foreground transition-colors">セグメント分析</Link>
           </div>
         </nav>
         {children}
