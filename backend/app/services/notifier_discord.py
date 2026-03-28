@@ -30,3 +30,19 @@ async def send_discord_notification(payload: dict) -> None:
         return
     async with httpx.AsyncClient() as client:
         await client.post(settings.discord_webhook_url, json=payload, headers={"Content-Type": "application/json"})
+
+
+def build_twitter_discord_payload(
+    username: str, summary_text: str, tweet_count: int, period: str, web_url: str = ""
+) -> dict:
+    """Build Discord embed for a Twitter summary notification."""
+    description = summary_text[:4096]
+    embed = {
+        "title": f"@{username} のツイート要約",
+        "description": description,
+        "color": 0x1DA1F2,
+        "footer": {"text": f"{period} | {tweet_count}件のツイート"},
+    }
+    if web_url:
+        embed["url"] = web_url
+    return {"embeds": [embed]}

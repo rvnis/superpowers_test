@@ -29,3 +29,18 @@ async def send_line_notification(text: str) -> None:
             "Content-Type": "application/json",
             "Authorization": f"Bearer {settings.line_channel_access_token}",
         })
+
+
+def build_twitter_line_message(
+    username: str, summary_text: str, tweet_count: int, period: str, web_url: str = ""
+) -> str:
+    """Build LINE message for a Twitter summary notification."""
+    lines = [
+        f"🐦 @{username} のツイート要約",
+        f"({period} / {tweet_count}件)",
+        "",
+        summary_text[:4500],
+    ]
+    if web_url:
+        lines.append(f"\n🔗 {web_url}")
+    return "\n".join(lines)
