@@ -372,11 +372,9 @@ def configure_scheduler():
         replace_existing=True,
     )
 
-    from apscheduler.triggers.interval import IntervalTrigger
-
     scheduler.add_job(
         twitter_fetch_summarize_job,
-        IntervalTrigger(hours=settings.twitter_fetch_interval_hours),
+        CronTrigger(hour="7,19", minute=0, timezone="Asia/Tokyo"),
         id="twitter_fetch_summarize_job",
         replace_existing=True,
     )
